@@ -34,7 +34,7 @@ ok()  { printf "  ${GREEN}✓${NC} %s\n" "$*"; }
 bad() { printf "  ${RED}✗${NC} %s\n" "$*"; FAILURES=$((FAILURES+1)); }
 na()  { printf "  ${DIM}—${NC} %s\n" "$*"; }
 
-svc_state() { systemctl is-active "$1" 2>/dev/null || true; }
+svc_state() { systemctl --user is-active "$1" 2>/dev/null || systemctl is-active "$1" 2>/dev/null || true; }
 
 # ----------------------------------------------------------------------------
 printf "${BOLD}Company status${NC} — %s %s\n\n" "$(date '+%A %Y-%m-%d')" "$(date '+%H:%M %Z')"

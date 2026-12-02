@@ -256,6 +256,11 @@ hermes profile use flexo && hermes memory status   # a hired agent's store
 > it's in `.gitignore`), and the default `admin`/`changeme` login is meant to be
 > changed before you rely on any of it.
 
+**Supported platforms:** Debian 12/13 on **amd64 and arm64** (aarch64). Headless
+VMs: pass `--skip-element` to avoid pulling the full desktop stack. If your VM
+has no IPv6 egress (common), the hermes-agent toolchain fetch can hang —
+`sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1` forces IPv4.
+
 ---
 
 ## Known Issues & Fixes
@@ -265,6 +270,8 @@ Everything below is already handled by the scripts — documented here so you kn
 | Issue | Root Cause | Fix |
 |-------|-----------|-----|
 | `hermes.nousresearch.com` returns 429 | CDN rate limit | Scripts clone Hermes directly from GitHub |
+| `EBADENGINE` / "npm is refused here" in Phase 3 | hermes-agent@1.0.0 (main) requires node >=26 + pnpm; npm is rejected via its engines field | launch.sh installs Node 26 and installs JS deps via upstream's `scripts/run-in-hermes-env pnpm install --frozen-lockfile` (stages the lockfile-pinned toolchain itself) |
+| `status.sh` shows the CEO as "not installed" over plain ssh | `svc_state` queried the system bus, but `hermes-gateway` is a systemd *user* unit | status.sh tries `systemctl --user` first, then falls back to system |
 | `_synapse/admin/v1/join` returns 403 | Admin registered without `-a` flag | Scripts use `-a` from day one |
 | Passwords with `$` break `set -euo pipefail` | Bash expands `$` in sourced files | Scripts wrap credential sourcing with `set +eu` / `set -eu` |
 | Bot gateway responds to other bots in Matrix | `MATRIX_ALLOWED_USERS` was too broad | hire.sh now locks each bot's allowed list to `@admin + @donbot` only |
