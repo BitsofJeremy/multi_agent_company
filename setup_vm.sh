@@ -216,6 +216,7 @@ ufw allow 22/tcp
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw allow 445/tcp   # SMB
+ufw allow 8008/tcp  # Matrix Synapse client listener (LAN clients, e.g. Element)
 ufw --force enable
 
 # ------------------------------------------------------------------------------
