@@ -215,8 +215,8 @@ sudo apt-get install -y --no-install-recommends \
   libolm-dev \
   sqlite3 curl ca-certificates git jq rsync
 # NOTE: nodejs/npm are NOT installed from Debian stock here — see the
-# NodeSource block below. Debian 13 ships node 20.x, but hermes-agent's
-# npm package requires node >=22.22.0 (EBADENGINE otherwise).
+# NodeSource block below. hermes-agent@1.0.0 (main) requires node >=26
+# (its engines field refuses npm outright).
 
 if [[ "$SKIP_ELEMENT" != true ]]; then
   sudo apt-get install -y element-desktop
@@ -245,17 +245,21 @@ sys.exit(0 if key(act) >= key(req) else 1)
 PY
 }
 
-NODE_MIN="22.22.0"
+NODE_MIN="26.0.0"
+# hermes-agent@1.0.0 (main) engines field requires node >=26 and pnpm; npm is
+# explicitly refused. NodeSource's nodejs bundles npm; pnpm itself is NOT
+# installed system-wide — upstream's scripts/run-in-hermes-env stages the
+# lockfile-pinned pnpm/toolchain itself (see Phase 3).
 if node_meets "${NODE_MIN}"; then
   log "Node.js $(node --version) >= ${NODE_MIN} — OK"
 else
-  info "Installing Node.js 22 from NodeSource (need >= ${NODE_MIN}, have $(node --version 2>/dev/null || echo none))..."
-  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+  info "Installing Node.js 26 from NodeSource (need >= ${NODE_MIN}, have $(node --version 2>/dev/null || echo none))..."
+  curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash -
   sudo apt-get install -y nodejs
   if node_meets "${NODE_MIN}"; then
     log "Node.js $(node --version) + npm $(npm --version) ready"
   else
-    error "Node.js ${NODE_MIN}+ required but not achieved — npm install in Phase 3 will fail"
+    error "Node.js ${NODE_MIN}+ required but not achieved — Phase 3 JS deps will fail"
   fi
 fi
 
@@ -574,21 +578,19 @@ else
   )
   log "matrix-nio[e2e] installed"
 
-  # Install Node.js dependencies (needed for browser tools + future WhatsApp)
+  # Install Node.js dependencies (needed for browser tools + future WhatsApp).
+  # hermes-agent main requires pnpm (npm is refused via engines) and pins its
+  # own toolchain via pm/lock.json — its supported non-interactive path is
+  # scripts/run-in-hermes-env, which stages the locked pnpm/node/ffmpeg into
+  # ~/.hermes/installs and runs `pnpm install --frozen-lockfile`.
+  # First run downloads ~200MB of pinned toolchain; later runs are fast.
   if [[ ! -d "${HERMES_AGENT_DIR}/node_modules" ]]; then
-    info "Installing Node.js dependencies..."
-    # Use Hermes's bundled Node if available, otherwise system node.
-    # Cap the V8 heap: on low-RAM boxes (Pi 3B+ has ~900MB) npm's default
-    # heap growth can OOM-kill the whole system mid-install. 512MB old-space
-    # + swap is enough for npm install; without the cap node can balloon.
-    NODE_BIN="${HERMES_HOME}/node/bin/node"
-    if [[ -f "${NODE_BIN}" ]]; then
-      (cd "${HERMES_AGENT_DIR}" && NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=512}" "${HERMES_HOME}/node/bin/npm" install --quiet 2>&1 | tail -2)
-    elif command -v node &>/dev/null; then
-      (cd "${HERMES_AGENT_DIR}" && NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=512}" npm install --quiet 2>&1 | tail -2)
-    else
-      warn "Node.js not found — skipping npm install (browser tools unavailable)"
-    fi
+    info "Installing Node.js dependencies via run-in-hermes-env (upstream pnpm, frozen lockfile)..."
+    (
+      cd "${HERMES_AGENT_DIR}"
+      NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=512}" \
+        scripts/run-in-hermes-env pnpm install --frozen-lockfile 2>&1 | tail -3
+    ) || warn "pnpm install failed — browser tools unavailable (rerun launch.sh to retry)"
   else
     log "Node.js dependencies already installed"
   fi
