@@ -208,15 +208,27 @@ echo "Setting Samba password for '${VM_USER}'..."
 systemctl restart smbd nmbd
 
 # ------------------------------------------------------------------------------
-# 8. Setup UFW Firewall
+# 8. Firewall (OFF by default — these VMs are LAN-local)
 # ------------------------------------------------------------------------------
-echo "Configuring firewall..."
-apt-get install -y ufw
-ufw allow 22/tcp
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw allow 445/tcp   # SMB
-ufw --force enable
+# The company's ports must stay reachable from the LAN: 22 ssh, 8008 Synapse
+# (Element + bots), 445 SMB, 80/443 web. A default-DROP firewall that forgets
+# one of them produces maddening half-alive failures (service up, clients
+# refused) — Synapse on 0.0.0.0:8008 behind ufw cost us a debugging hour.
+# For internet-exposed hosts, set ENABLE_UFW=1 when invoking this script:
+#   ENABLE_UFW=1 bash setup_vm.sh
+if [[ "${ENABLE_UFW:-0}" == "1" ]]; then
+  echo "Configuring firewall (ENABLE_UFW=1)..."
+  apt-get install -y ufw
+  ufw allow 22/tcp
+  ufw allow 80/tcp
+  ufw allow 443/tcp
+  ufw allow 445/tcp   # SMB
+  ufw allow 8008/tcp  # Matrix Synapse client listener (Element, bots)
+  ufw --force enable
+else
+  echo "Firewall left off (LAN-local default). Set ENABLE_UFW=1 to enable ufw."
+  apt-get remove -y ufw >/dev/null 2>&1 || true   # in case a base image shipped it enabled
+fi
 
 # ------------------------------------------------------------------------------
 # 9. Install Sublime Text
